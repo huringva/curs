@@ -1,4 +1,8 @@
 import random
+import json
+import os
+
+SAVE_FILE = "save.json"
 
 # ---------- Загрузка словаря с категориями ----------
 try:
@@ -32,39 +36,92 @@ pics = [
     "  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n      |\n=========",
 ]
 
-# ---------- Выбор уровня ----------
-print("=== ВИСЕЛИЦА ===")
-print("Уровни сложности:")
-print("  1 — Лёгкий  (10 попыток)")
-print("  2 — Средний (7 попыток)")
-print("  3 — Сложный (5 попыток)")
-while True:
-    choice = input("Выберите уровень (1/2/3): ").strip()
-    if choice == "1":
-        max_errors = 10
-        break
-    elif choice == "2":
-        max_errors = 7
-        break
-    elif choice == "3":
-        max_errors = 5
-        break
+
+def save_game(state):
+    """Сохраняет состояние партии в save.json."""
+    try:
+        with open(SAVE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        print(f"Не удалось сохранить прогресс: {e}")
+
+
+def load_saved_game():
+    """Загружает сохранённую партию. Возвращает dict или None."""
+    if not os.path.exists(SAVE_FILE):
+        return None
+    try:
+        with open(SAVE_FILE, "r", encoding="utf-8") as f:
+            state = json.load(f)
+        required = {"category", "word", "mask", "guessed",
+                    "errors", "max_errors", "hint_used"}
+        if not required.issubset(state.keys()):
+            return None
+        return state
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def delete_save():
+    """Удаляет файл сохранения."""
+    if os.path.exists(SAVE_FILE):
+        try:
+            os.remove(SAVE_FILE)
+        except OSError:
+            pass
+
+
+def choose_level():
+    """Запрашивает уровень, возвращает лимит ошибок."""
+    print("Уровни сложности:")
+    print("  1 — Лёгкий  (10 попыток)")
+    print("  2 — Средний (7 попыток)")
+    print("  3 — Сложный (5 попыток)")
+    while True:
+        choice = input("Выберите уровень (1/2/3): ").strip()
+        if choice == "1":
+            return 10
+        elif choice == "2":
+            return 7
+        elif choice == "3":
+            return 5
+        else:
+            print("Введите 1, 2 или 3!")
+
+
+def play_round(max_errors, saved_state=None):
+    """Проводит одну партию. Если saved_state передан — восстанавливает."""
+    if saved_state:
+        category = saved_state["category"]
+        word = saved_state["word"]
+        mask = saved_state["mask"]
+        guessed = saved_state["guessed"]
+        errors = saved_state["errors"]
+        hint_used = saved_state["hint_used"]
+        max_errors = saved_state["max_errors"]
+        print("\n↩ Партия восстановлена из сохранения.")
+        print(f"  Уровень (лимит ошибок): {max_errors}")
+        print(f"  Ошибок уже набрано: {errors}")
     else:
-        print("Введите 1, 2 или 3!")
-
-# ---------- Игровой цикл ----------
-play_again = "да"
-while play_again == "да":
-    category, word = random.choice(word_bank)
-    guessed = []
-    mask = ["*"] * len(word)
-    errors = 0
-    hint_used = False
-
-    print("\nПодсказка: можно вводить одну букву или слово целиком.")
-    print("Угадаете слово целиком — победа. Ошибётесь — 1 штрафная ошибка.")
+        category, word = random.choice(word_bank)
+        mask = ["*"] * len(word)
+        guessed = []
+        errors = 0
+        hint_used = False
+        print("\nПодсказка: можно вводить одну букву или слово целиком.")
+        print("Угадаете слово целиком — победа. Ошибётесь — 1 штрафная ошибка.")
 
     while "*" in mask and errors < max_errors:
+        save_game({
+            "category": category,
+            "word": word,
+            "mask": mask,
+            "guessed": guessed,
+            "errors": errors,
+            "max_errors": max_errors,
+            "hint_used": hint_used,
+        })
+
         stage = int(errors / max_errors * (len(pics) - 1))
         print("\n" + pics[stage])
         print("\nСлово:  " + " ".join(mask))
@@ -92,7 +149,7 @@ while play_again == "да":
                 print(f"Подсказка станет доступна при ошибках > {max_errors / 2:.1f}.")
             else:
                 hint_used = True
-                print(f"🔍 Подсказка: категория — «{category}»")
+                print(f"Подсказка: категория — «{category}»")
             continue
 
         if not guess.isalpha():
@@ -123,6 +180,8 @@ while play_again == "да":
             errors += 1
             print("Такой буквы нет!")
 
+    delete_save()
+
     print()
     if "*" not in mask:
         print("ПОБЕДА! Слово:", word)
@@ -131,6 +190,36 @@ while play_again == "да":
         print("ПРОИГРЫШ! Загаданное слово:", word)
     print("Категория: " + category)
 
-    play_again = input("\nСыграть ещё? (да/нет): ").lower().strip()
+    return "*" not in mask
 
-print("Спасибо за игру!")
+
+def main():
+    """Точка входа в программу."""
+    print("=== ВИСЕЛИЦА ===")
+
+    saved_state = None
+    max_errors = None
+
+    saved = load_saved_game()
+    if saved:
+        ans = input("Найдена сохранённая партия. Продолжить? (да/нет): ").lower().strip()
+        if ans == "да":
+            saved_state = saved
+            max_errors = saved["max_errors"]
+        else:
+            delete_save()
+
+    if max_errors is None:
+        max_errors = choose_level()
+
+    while True:
+        play_round(max_errors, saved_state)
+        saved_state = None
+        answer = input("\nСыграть ещё? (да/нет): ").lower().strip()
+        if answer != "да":
+            break
+    print("Спасибо за игру!")
+
+
+if __name__ == "__main__":
+    main()
