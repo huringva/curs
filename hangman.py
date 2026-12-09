@@ -52,7 +52,7 @@ while True:
     else:
         print("Введите 1, 2 или 3!")
 
-# Игровой цикл
+# ---------- Игровой цикл ----------
 play_again = "да"
 while play_again == "да":
     category, word = random.choice(word_bank)
@@ -60,6 +60,9 @@ while play_again == "да":
     mask = ["*"] * len(word)
     errors = 0
     hint_used = False
+
+    print("\nПодсказка: можно вводить одну букву или слово целиком.")
+    print("Угадаете слово целиком — победа. Ошибётесь — 1 штрафная ошибка.")
 
     while "*" in mask and errors < max_errors:
         stage = int(errors / max_errors * (len(pics) - 1))
@@ -73,13 +76,13 @@ while play_again == "да":
 
         hint_available = (errors > max_errors / 2) and not hint_used
         if hint_available:
-            prompt = '\nВведите букву или "подсказка": '
+            prompt = '\nВведите букву, слово или "подсказка": '
         else:
-            prompt = "\nВведите букву: "
+            prompt = "\nВведите букву или слово: "
         guess = input(prompt).lower().strip()
 
         if not guess:
-            print("Введите букву или 'подсказка'!")
+            print("Введите букву или слово!")
             continue
 
         if guess in ("подсказка", "?"):
@@ -92,18 +95,29 @@ while play_again == "да":
                 print(f"🔍 Подсказка: категория — «{category}»")
             continue
 
-        if len(guess) != 1 or not guess.isalpha():
-            print("Нужно ввести одну букву или 'подсказка'!")
+        if not guess.isalpha():
+            print("Можно вводить только буквы!")
             continue
-        if guess in guessed:
+
+        if len(guess) > 1:
+            if guess == word:
+                mask = list(word)
+                print("Вы угадали слово целиком!")
+            else:
+                errors += 1
+                print("Неверное слово! Штраф: 1 ошибка.")
+            continue
+
+        letter = guess
+        if letter in guessed:
             print("Эта буква уже была.")
             continue
 
-        guessed.append(guess)
-        if guess in word:
+        guessed.append(letter)
+        if letter in word:
             for i in range(len(word)):
-                if word[i] == guess:
-                    mask[i] = guess
+                if word[i] == letter:
+                    mask[i] = letter
             print("Есть такая буква!")
         else:
             errors += 1
